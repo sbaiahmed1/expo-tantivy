@@ -1,0 +1,319 @@
+name: Release
+
+# Release by pushing a branch named release/<version>: release/0.2.0 releases 0.2.0, and
+# release/0.3.0-beta.1 releases a beta under the npm tag `beta`.
+# Runs the repo's `npm run release` (release-it), as react-native-blur does: bumps the version,
+# updates CHANGELOG.md, commits, tags, pushes to the release branch and creates the GitHub
+# release. Then it publishes to npm through trusted publishing (OIDC, no npm token).
+# Unlike blur, the package ships native binaries, so they are built first, from scratch, at the
+# new version.
+# Run it by hand on a release branch (Actions > Release > Run workflow) for a dry run.
+on:
+  push:
+    branches:
+      - 'release/**'
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Dry run (show the version and changelog, change nothing)
+        required: false
+        type: boolean
+        default: true
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  # A packed size above this fails the release. 0.1.0 packed to 19.8 MiB, mostly the iOS
+  # XCFramework.
+  MAX_PACKED_MIB: 30
+
+jobs:
+  # Decides the run before anything is built. The version comes from the branch name. A version
+  # already tagged, and not yet on npm, is a retry: an earlier run pushed and tagged it, then
+  # failed to publish. A retry builds that tag and only publishes it. The branch name is free
+  # text, so it reaches the shell through an env var and must be a plain semver before anything
+  # uses it.
+  plan:
+    name: Plan the release
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      ref: ${{ steps.plan.outputs.ref }}
+      publish-only: ${{ steps.plan.outputs.publish-only }}
+      dry-run: ${{ steps.plan.outputs.dry-run }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          fetch-depth: 0 # the tags
+          persist-credentials: false
+
+      - name: Plan the release
+        id: plan
+        env:
+          BRANCH: ${{ github.ref_name }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run }}
+        run: |
+          if [[ "$BRANCH" != release/* ]]; then
+            echo "::error::Run this workflow on a release/<version> branch, not $BRANCH."
+            exit 1
+          fi
+          version="${BRANCH#release/}"
+          version="${version#v}"
+          # Strict SemVer, matched against the whole string (no extra lines):
+          # no leading zeros, no empty prerelease identifiers.
+          num='(0|[1-9][0-9]*)'
+          id='(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)'
+          semver="^$num\\.$num\\.$num(-$id(\\.$id)*)?$"
+          if ! [[ "$version" =~ $semver ]]; then
+            echo "::error::'$version' is not a version like 1.2.3 or 1.2.3-beta.0. Name the branch release/<version>."
+            exit 1
+          fi
+
+          name="$(node -p "require('./package.json').name")"
+          if npm view "$name@$version" version >/dev/null 2>&1; then
+            echo "::error::$name@$version is already on npm. Push a release branch with a newer version."
+            exit 1
+          fi
+
+          ref="$GITHUB_SHA"
+          publish_only=false
+          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+            ref="refs/tags/v$version"
+            publish_only=true
+            echo "v$version is already tagged; this run builds that tag and only publishes it to npm."
+          fi
+          {
+            echo "version=$version"
+            echo "ref=$ref"
+            echo "publish-only=$publish_only"
+            echo "dry-run=${DRY_RUN:-false}"
+          } >> "$GITHUB_OUTPUT"
+
+  build-android:
+    name: Build Android binaries
+    needs: plan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+          persist-credentials: false
+
+      # The Rust version is compiled in and reported by libraryVersion().
+      - name: Set the version
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: node scripts/set-version.mjs "$VERSION"
+
+      - name: Install the Rust Android targets
+        run: rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+
+      - name: Install cargo-ndk
+        uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+        with:
+          tool: cargo-ndk
+
+      # No Rust cache, so a release never ships a stale build. Also checks that every library is
+      # 16 KB page aligned.
+      - name: Build the Rust core for Android
+        run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" ./scripts/build-android.sh
+
+      - name: Check the committed Kotlin bindings are up to date
+        run: |
+          if ! git diff --exit-code -- android/src/main/java/uniffi; then
+            echo "::error::The Kotlin bindings are stale. Run scripts/build-android.sh and commit the result."
+            exit 1
+          fi
+
+      - name: Upload the Android libraries
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-jniLibs
+          path: android/src/main/jniLibs
+          if-no-files-found: error
+          retention-days: 7
+
+  build-ios:
+    name: Build iOS binaries
+    needs: plan
+    runs-on: macos-latest
+    env:
+      XCODE_VERSION: 26
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+          persist-credentials: false
+
+      - name: Use appropriate Xcode version
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        with:
+          xcode-version: ${{ env.XCODE_VERSION }}
+
+      # The Rust version is compiled in and reported by libraryVersion().
+      - name: Set the version
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: node scripts/set-version.mjs "$VERSION"
+
+      - name: Install the Rust iOS targets
+        run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+
+      # No Rust cache, so a release never ships a stale build.
+      - name: Build the Rust core for iOS
+        run: ./scripts/build-ios.sh
+
+      - name: Check the committed Swift bindings are up to date
+        run: |
+          if ! git diff --exit-code -- ios/generated; then
+            echo "::error::The Swift bindings are stale. Run scripts/build-ios.sh and commit the result."
+            exit 1
+          fi
+
+      - name: Run the Swift bindings on macOS
+        run: ./scripts/smoke-swift.sh
+
+      - name: Upload the XCFramework
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-xcframework
+          path: ios/ExpoTantivyFFI.xcframework
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Release
+    needs: [plan, build-android, build-ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # release commit, tag and GitHub release
+      id-token: write # npm trusted publishing
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      PUBLISH_ONLY: ${{ needs.plan.outputs.publish-only }}
+      DRY_RUN: ${{ needs.plan.outputs.dry-run }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          # The release branch, to commit and push the release to it. A retry checks out the tag.
+          ref: ${{ needs.plan.outputs.publish-only == 'true' && needs.plan.outputs.ref || github.ref }}
+          fetch-depth: 0 # release-it needs the tags and history
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: Lint files
+        run: npm run lint
+
+      - name: Typecheck files
+        run: npx tsc --noEmit
+
+      - name: Download the Android libraries
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-jniLibs
+          path: android/src/main/jniLibs
+
+      - name: Download the XCFramework
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ios-xcframework
+          path: ios/ExpoTantivyFFI.xcframework
+
+      # Trusted publishing needs Node 22.14+ (.nvmrc pins 24) and npm 11.5.1+.
+      - name: Update npm
+        run: npm install -g npm@^11.5.1
+
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      # release-it runs with npm publishing off: it bumps the version (package.json, then
+      # scripts/set-version.mjs for Android and Rust), updates CHANGELOG.md, commits, tags,
+      # pushes to the release branch and creates the GitHub release. The next steps publish only
+      # after that push succeeded.
+      # --npm.skipChecks: `npm whoami` cannot authenticate with trusted publishing.
+      - name: Release
+        if: env.PUBLISH_ONLY != 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          args=("$VERSION" --ci --npm.publish=false --npm.skipChecks)
+          # A stable version's notes start at the last stable tag, so 1.0.0 lists everything
+          # since 0.9.0, not only what changed since its last beta. package.json keeps those
+          # commits in one section: its writerOpts.generateOn names a field no commit has, so
+          # the notes are not split at each beta tag. A beta's notes start at the previous tag,
+          # beta or not.
+          if [[ "$VERSION" != *-* ]]; then
+            args+=("--git.tagExclude=*[-]*")
+          fi
+          if [ "$DRY_RUN" = "true" ]; then
+            args+=(--dry-run)
+          fi
+          npm run release -- "${args[@]}"
+
+      # The same list as the CI's package check, plus the binaries and a size limit.
+      - name: Check the package
+        run: |
+          npm pack --dry-run --json --ignore-scripts > "$RUNNER_TEMP/pack.json"
+          node -e '
+            const [pack] = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+            const files = pack.files.map((f) => f.path);
+            const has = (p) => files.some((f) => f === p || f.startsWith(p + "/"));
+            const required = ["build/index.js", "build/index.d.ts", "Package.swift", "ios/ExpoTantivy.podspec",
+              "ios/generated/expo_tantivy.swift", "android/build.gradle", "android/proguard-rules.pro",
+              "expo-module.config.json", "LICENSE",
+              "ios/ExpoTantivyFFI.xcframework/Info.plist",
+              "ios/ExpoTantivyFFI.xcframework/ios-arm64/libexpo_tantivy.a",
+              "ios/ExpoTantivyFFI.xcframework/ios-arm64_x86_64-simulator/libexpo_tantivy.a",
+              "android/src/main/jniLibs/arm64-v8a/libexpo_tantivy.so",
+              "android/src/main/jniLibs/armeabi-v7a/libexpo_tantivy.so",
+              "android/src/main/jniLibs/x86_64/libexpo_tantivy.so"];
+            const forbidden = ["rust", "example", "scripts", "internal", "HANDOVER.md", ".github", "eslint.config.cjs"];
+            const missing = required.filter((p) => !has(p));
+            const leaked = forbidden.filter(has);
+            for (const p of missing) console.log(`::error::Missing from the package: ${p}`);
+            for (const p of leaked) console.log(`::error::Must not be in the package: ${p}`);
+            const mib = (b) => (b / 1048576).toFixed(1);
+            const max = Number(process.env.MAX_PACKED_MIB);
+            console.log(`${pack.name}@${pack.version}: ${files.length} files, ${mib(pack.size)} MiB packed, ${mib(pack.unpackedSize)} MiB unpacked`);
+            const tooBig = pack.size > max * 1048576;
+            if (tooBig) console.log(`::error::The package packs to ${mib(pack.size)} MiB, over the ${max} MiB limit.`);
+            process.exit(missing.length || leaked.length || tooBig ? 1 : 0);
+          ' "$RUNNER_TEMP/pack.json"
+
+      # The npm dist-tag release-it would pick: latest for a stable version, else the first
+      # prerelease identifier (beta for 1.0.0-beta.7), or next when that identifier is a number.
+      # --ignore-scripts: the package is already built above.
+      - name: Publish to npm
+        run: |
+          tag=latest
+          if [[ "$VERSION" == *-* ]]; then
+            pre="${VERSION#*-}"
+            pre="${pre%%.*}"
+            if [[ "$pre" =~ ^[0-9]+$ ]]; then tag=next; else tag="$pre"; fi
+          fi
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "Dry run: would publish $VERSION to npm under the tag $tag."
+            exit 0
+          fi
+          name="$(node -p "require('./package.json').name")"
+          if [ "$(node -p "require('./package.json').version")" != "$VERSION" ]; then
+            echo "::error::package.json is not at $VERSION."
+            exit 1
+          fi
+          if npm view "$name@$VERSION" version >/dev/null 2>&1; then
+            echo "::error::$name@$VERSION is already on npm."
+            exit 1
+          fi
+          npm publish --tag "$tag" --ignore-scripts
