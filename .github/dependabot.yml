@@ -1,0 +1,45 @@
+version: 2
+updates:
+  # The workflows pin actions to commit SHAs; this keeps the pins current.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ['*']
+    commit-message:
+      prefix: ci
+
+  # tantivy and uniffi are pinned exactly in Cargo.toml: their upgrades change the index format
+  # or the generated bindings, so each one gets its own pull request.
+  - package-ecosystem: cargo
+    directory: /rust
+    schedule:
+      interval: monthly
+    groups:
+      rust-minor:
+        patterns: ['*']
+        exclude-patterns: ['tantivy', 'uniffi']
+        update-types: [minor, patch]
+    commit-message:
+      prefix: build
+      include: scope
+
+  # Expo and React Native move together with an SDK upgrade, done by hand with
+  # `npx expo install --fix`, so Dependabot leaves them alone.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    ignore:
+      - dependency-name: 'expo*'
+      - dependency-name: 'react'
+      - dependency-name: 'react-native'
+      - dependency-name: '@types/react'
+    groups:
+      npm-dev:
+        dependency-type: development
+    commit-message:
+      prefix: build
+      include: scope
