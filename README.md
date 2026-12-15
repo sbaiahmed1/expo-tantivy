@@ -9,6 +9,7 @@
 Search tens of thousands of notes, messages or products in a few milliseconds, right on the
 device and offline.
 
+[![npm](https://img.shields.io/npm/v/expo-tantivy)](https://www.npmjs.com/package/expo-tantivy)
 [![CI](https://github.com/sbaiahmed1/expo-tantivy/actions/workflows/ci.yml/badge.svg)](https://github.com/sbaiahmed1/expo-tantivy/actions/workflows/ci.yml)
 ![iOS 16.4+](https://img.shields.io/badge/iOS-16.4%2B-000000?logo=apple)
 ![Android API 24+](https://img.shields.io/badge/Android-API%2024%2B-3DDC84?logo=android&logoColor=white)
@@ -95,10 +96,10 @@ each engine was set up.
 
 ## Installation
 
-> **Not published yet.** `expo-tantivy` isn't on npm yet. Version 0.1.0 is tested on the iOS simulator and the Android
-> emulator, not yet on physical devices.
+> **Early version.** 0.1 is tested on the iOS simulator and the Android emulator, not yet on
+> physical devices.
 
-Once it's published, install it in your Expo project:
+Install it in your Expo project:
 
 ```sh
 npx expo install expo-tantivy
