@@ -3,7 +3,7 @@
 # Output (where the package ships them from): android/src/main/jniLibs/<abi>/libexpo_tantivy.so,
 # android/src/main/java/uniffi/expo_tantivy/expo_tantivy.kt.
 # Needs: rustup with the Android targets, cargo-ndk, and an NDK (ANDROID_NDK_HOME, or the newest
-# one under $ANDROID_HOME/ndk).
+# one under $ANDROID_HOME/ndk). Runs on macOS and Linux.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -30,6 +30,13 @@ for triple in AARCH64_LINUX_ANDROID ARMV7_LINUX_ANDROIDEABI X86_64_LINUX_ANDROID
   export "CARGO_TARGET_${triple}_RUSTFLAGS=$PAGE"
 done
 
+# The bindings are generated from a host build, whose library name depends on the host OS.
+case "$(uname -s)" in
+  Darwin) HOST_LIB=libexpo_tantivy.dylib ;;
+  *) HOST_LIB=libexpo_tantivy.so ;;
+esac
+size() { wc -c <"$1" | tr -d ' '; }
+
 cd "$CRATE"
 
 echo "==> Release shared libraries"
@@ -41,7 +48,7 @@ echo "==> Kotlin bindings (from an unstripped host debug build)"
 cargo build --locked --lib
 rm -rf "$KT/uniffi"
 cargo run --locked --quiet --features cli --bin uniffi-bindgen -- \
-  generate target/debug/libexpo_tantivy.dylib --language kotlin --no-format --out-dir "$KT"
+  generate "target/debug/$HOST_LIB" --language kotlin --no-format --out-dir "$KT"
 
 echo "==> 16 KB alignment and sizes"
 human() { awk -v b="$1" 'BEGIN { printf "%.2f MiB", b / 1048576 }'; }
@@ -52,6 +59,6 @@ for a in "${ABIS[@]}"; do
   ok=yes; for al in $aligns; do (( al >= 0x4000 )) || ok=no; done
   [[ $ok == yes ]] || fail=1
   printf "  %-12s %s  gzip %s  LOAD align %s-> %s\n" "$a" \
-    "$(human "$(stat -f %z "$so")")" "$(human "$(gzip -9c "$so" | wc -c)")" "$aligns" "$ok"
+    "$(human "$(size "$so")")" "$(human "$(gzip -9c "$so" | wc -c)")" "$aligns" "$ok"
 done
 exit $fail
