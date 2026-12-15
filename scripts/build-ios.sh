@@ -67,3 +67,13 @@ printf "  device dylib (linked-size proxy)       %s, gzip %s\n" \
   "$(human "$(stat -f %z "$DYLIB")")" "$(human "$(gzip -9c "$DYLIB" | wc -c)")"
 echo "  A .a holds libstd and every dependency's objects. The app links only what is reachable,"
 echo "  which the dylib approximates. Confirm in a real linked app."
+
+# What fills the stripped device archive, to explain a size that differs between machines: the
+# rest of the file, beyond these sections, is symbol and string tables.
+echo "  $(rustc -V), $(xcodebuild -version | head -1), iOS SDK $(xcrun --sdk iphoneos --show-sdk-version)"
+xcrun size "$STAGE/ios/device/$LIB" | awk -v file="$(stat -f %z "$STAGE/ios/device/$LIB")" '
+  NR > 1 { code += $1; data += $2; other += $4; members++ }
+  END {
+    printf "  device .a: %d objects; code %.1f MiB, data %.1f MiB, other sections %.1f MiB, tables %.1f MiB\n",
+      members, code / 1048576, data / 1048576, other / 1048576, (file - code - data - other) / 1048576
+  }'
