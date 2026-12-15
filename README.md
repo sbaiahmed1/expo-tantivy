@@ -1,39 +1,99 @@
+<div align="center">
+
 # `expo-tantivy`
 
-Offline full-text search for Expo apps, built on [tantivy](https://github.com/quickwit-oss/tantivy)
-0.27 (Rust). It handles typos, field boosts, prefix search, filters and highlights, and stems
-words in 18 languages. The index is stored on disk and memory-mapped, so it doesn't sit in the
-JavaScript heap. Every call runs off the JavaScript thread.
+**Fast, typo-tolerant offline search for Expo apps.**
 
-Status: 0.1.0, not published yet. Tested on the iOS simulator and an Android emulator, not yet
-on physical devices.
+Search tens of thousands of notes, messages or products in a few milliseconds, right on the
+device and offline.
 
-If your data is already in SQLite and English prefix search is enough, use SQLite's FTS5
-instead. It adds nothing to your app's size.
+[![CI](https://github.com/sbaiahmed1/expo-tantivy/actions/workflows/ci.yml/badge.svg)](https://github.com/sbaiahmed1/expo-tantivy/actions/workflows/ci.yml)
+![iOS 16.4+](https://img.shields.io/badge/iOS-16.4%2B-000000?logo=apple)
+![Android API 24+](https://img.shields.io/badge/Android-API%2024%2B-3DDC84?logo=android&logoColor=white)
+![Expo SDK 58](https://img.shields.io/badge/Expo-SDK%2058-000020?logo=expo)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+</div>
+
+`expo-tantivy` puts a real search engine in your app. It's built on
+[tantivy](https://github.com/quickwit-oss/tantivy), the Rust search library behind Quickwit,
+and it ships as a prebuilt native module for iOS and Android.
+
+```ts
+const { hits } = await notes.search({ query: 'budjet' });
+// finds "Budget meeting" despite the typo
+```
+
+## Why use `expo-tantivy`
+
+- **Finds what users mean.** It forgives typos, matches `running` when someone types `run`,
+  ignores accents so that `cafe` finds `Café`, and returns results while the user is still
+  typing.
+- **Keeps up as data grows.** 95% of searches on 50,000 notes finished in under 4 ms on the
+  iOS simulator, typos included.
+- **Keeps your app smooth.** Every call runs off the JavaScript thread, and the index is stored in
+  files on disk, not in JavaScript memory.
+- **Ranks results well.** Titles can count more than bodies, and each result comes with
+  highlighted passages ready to render.
+- **Speaks 18 languages.** Word endings are handled for Arabic, Danish, Dutch, English, Finnish,
+  French, German, Greek, Hungarian, Italian, Norwegian, Portuguese, Romanian, Russian, Spanish,
+  Swedish, Tamil and Turkish.
+- **Filters and searches in one call.** Narrow results by tag, number, date or yes/no field.
 
 ## How it compares
 
 The example app's Compare tab runs the same notes and queries through `expo-tantivy`, SQLite
-FTS5 (`expo-sqlite`) and Orama. These first results come from release builds on a simulator and
-an emulator. See [the full results](example/compare/RESULTS.md).
+FTS5 (`expo-sqlite`) and Orama. These figures come from release builds on the iOS simulator
+with 50,000 generated notes, one run each.
 
-- **Quality:** `expo-tantivy` passed 14 of 14 cases, Orama 12 and FTS5 11. Only `expo-tantivy`
-  found `vegetables` from `vegtables`.
-- **SQLite FTS5** indexes 2 to 7× faster and is as quick on small data. It can't match typos,
-  and from 10,000 notes its slowest queries take several times longer.
-- **Orama** matches typos too, but it runs on the JavaScript thread and keeps the index in
-  memory. At 50,000 notes, indexing took 40 s on iOS and slow queries took 167 to 302 ms. Its
-  index, saved as JSON, took 2.5 s to load on iOS and couldn't be saved on Android.
-- **`expo-tantivy`** kept 95% of queries under 4 ms on iOS up to 50,000 notes, typos included,
-  reopened its index in about 2 ms and had the smallest index on disk.
+| | `expo-tantivy` | SQLite FTS5 | Orama |
+| --- | :---: | :---: | :---: |
+| Search quality cases passed | **14 / 14** | 11 / 14 | 12 / 14 |
+| Handles typos | **Yes** | No | Yes |
+| Slowest 5% of typo searches | **3.5 ms** | No typo search | 167 ms |
+| Slowest 5% of prefix searches | **0.8 ms** | 15.7 ms | 302 ms |
+| Index 50,000 notes | 2.3 s | **0.9 s** | 40 s |
+| Index size on disk | **34.9 MB** | 62.7 MB | 153.7 MB |
+| Open a saved index | **2 ms** | 6 ms | 2.5 s |
+| Runs off the JavaScript thread | **Yes** | **Yes** | No |
 
-## Use it
+SQLite FTS5 builds its index faster and doesn't add to your app's size if it already uses
+`expo-sqlite`. If your data is already in SQLite and English prefix search is enough, use FTS5.
+
+The [full results](example/compare/RESULTS.md) list every case, three data sizes, Android, and how
+each engine was set up.
+
+## Installation
+
+> **Not published yet.** `expo-tantivy` isn't on npm yet. Version 0.1.0 is tested on the iOS simulator and the Android
+> emulator, not yet on physical devices.
+
+Once it's published, install it in your Expo project:
+
+```sh
+npx expo install expo-tantivy
+```
+
+It contains native code, so it doesn't run in Expo Go. Use a
+[development build](https://docs.expo.dev/develop/development-builds/introduction/), for example
+with `npx expo run:ios` or `npx expo run:android`.
+
+- iOS 16.4 or later
+- Android API 24 or later
+- Expo SDK 58
+
+On iOS it installs through CocoaPods, the default. Expo's SwiftPM support is still a preview:
+the CI builds an Expo 58 app with it on Xcode 26, with a workaround for two of Expo's own files.
+
+## Quick start
+
+Open an index with a schema, add documents, and search:
 
 ```ts
-import { openIndex, isTantivyError, TantivyErrorCode } from 'expo-tantivy';
+import { openIndex } from 'expo-tantivy';
 
 const notes = await openIndex({
-  path: 'search/notes', // relative: lives in a folder the OS doesn't back up
+  path: 'search/notes',
   schema: {
     id: { type: 'id' },
     title: { type: 'text', stored: true, boost: 2, language: 'en' },
@@ -43,90 +103,189 @@ const notes = await openIndex({
   },
 });
 
-await notes.upsert([{ id: 'n1', title: 'Budget meeting', body: '…', tags: ['work'], date: new Date() }]);
-await notes.commit(); // writes become visible to search here
+await notes.upsert([
+  { id: 'n1', title: 'Budget meeting', body: 'Review the Q3 budget.', tags: ['work'], date: new Date() },
+]);
+await notes.commit(); // changes become searchable here
 
-const res = await notes.search({
-  query: 'budjet', // typo on purpose
-  fuzzy: 'auto', // the default
-  prefix: true, // search as you type
+const { hits, total } = await notes.search({ query: 'budjet' });
+// hits[0].doc.title === 'Budget meeting'
+```
+
+A relative `path` such as `'search/notes'` is kept in a folder the system doesn't back up. An
+absolute path or a `file://` address is used as given.
+
+### Search as you type
+
+Set `prefix: true` so that the last word can be unfinished, and ask for highlighted passages:
+
+```ts
+const lastMonth = Date.now() - 30 * 24 * 60 * 60 * 1000;
+
+const { hits } = await notes.search({
+  query: 'budget rev',
+  prefix: true,
   filter: { tags: 'work', date: { gte: lastMonth } },
   limit: 20,
   highlight: { fields: ['body'], maxChars: 160 },
 });
-// res.hits: [{ id, score, doc, highlights: { body: { text, ranges: [[start, end]] } } }]
-// res.total, res.tookMs
+
+for (const hit of hits) {
+  const body = hit.highlights.body; // missing when the body has no match
+  const words = body?.ranges.map(([start, end]) => body.text.slice(start, end));
+  // the words that matched, in the order they appear in the body
+}
 ```
 
-Other methods: `delete(ids)`, `clear()`, `rollback()`, `count()`, `close()`, `destroy()`, plus
-`deleteIndex(path)` and `libraryVersion()`. Errors reject with a stable `code`, listed in
-`TantivyErrorCode`, such as `ERR_TANTIVY_SCHEMA_MISMATCH`. Check one with `isTantivyError(e, code)`.
+## Schema
 
-Not in this version: sorting by a field, raw query syntax, automatic commits, `rebuild: true` on a
-schema change, streamed bulk import and read-only bundled indexes.
+Each key of the schema is a field. Exactly one field has the type `id`.
+
+| Type | Options | Description |
+| --- | --- | --- |
+| `id` | None | Stores the unique key of each document. It's always stored. |
+| `text` | `stored`, `boost`, `language`, `fullWordTypos` | Stores text to search, split into words, in lowercase and without accents. |
+| `keyword` | `stored` | Stores one exact value or a list of them, such as tags, to filter on. |
+| `number` | `stored` | Stores a number to filter on by range. |
+| `date` | `stored` | Stores a `Date` or milliseconds, and returns milliseconds. |
+| `bool` | `stored` | Stores `true` or `false` to filter on. |
+
+| Option | Description |
+| --- | --- |
+| `stored` | Returns the field's value in `hit.doc`. Search works without it. |
+| `boost` | Multiplies the score of matches in this field, so `2` makes a title count twice. |
+| `language` | Matches other forms of a word, so `run` finds `running`. Takes one of `ar`, `da`, `de`, `el`, `en`, `es`, `fi`, `fr`, `hu`, `it`, `nl`, `no`, `pt`, `ro`, `ru`, `sv`, `ta` or `tr`. |
+| `fullWordTypos` | Catches typos that change a word's root, such as `vegtables` for `vegetables`. Defaults to `true`. Set it to `false` for an index about 12% smaller and typo searches about twice as fast. |
+
+## API
+
+`openIndex(options)` opens the index at `options.path`, creating it if needed, and returns a
+`SearchIndex`.
+
+| Method | Description |
+| --- | --- |
+| `upsert(docs)` | Adds documents, replacing any with the same id. One bad document rejects the whole call. |
+| `delete(ids)` | Removes the documents with these ids. |
+| `clear()` | Removes every document. |
+| `commit()` | Saves the changes so far and makes them visible to `search`. |
+| `rollback()` | Drops the changes made since the last `commit`. |
+| `search(options)` | Returns `{ hits, total, tookMs }` for one page of results. |
+| `count()` | Returns how many documents `search` can see. |
+| `close()` | Closes the index. Changes that weren't committed are lost. |
+| `destroy()` | Closes the index and deletes its files. |
+
+| Function | Description |
+| --- | --- |
+| `deleteIndex(path)` | Deletes the index at `path`, closing it first if it's open. |
+| `libraryVersion()` | Returns the module and tantivy versions, for bug reports. |
+| `isTantivyError(error, code?)` | Returns whether `error` came from `expo-tantivy`, optionally with a specific code. |
+
+| Search option | Description |
+| --- | --- |
+| `query` | Sets the text to search for. An empty query lists every document that passes the filters. |
+| `fields` | Limits the search to these text fields. Defaults to every text field. |
+| `fuzzy` | Sets the typo tolerance: `'auto'`, the default, `'off'`, or `0`, `1` or `2` typos per word. |
+| `prefix` | Treats the last word as unfinished, for search as you type. Defaults to `false`. |
+| `filter` | Keeps only documents whose fields match every entry, without changing the ranking. |
+| `limit` | Sets how many results to return, from 1 to 1000. Defaults to 20. |
+| `offset` | Skips this many results, for paging. |
+| `highlight` | Returns highlighted passages for these stored text fields, up to `maxChars` long. |
 
 ## How search behaves
 
-- Every word must match in at least one searched field. Fields are OR'd, words AND'd.
-- Text is converted to lowercase and accents are removed (`cafe` finds `Café`). With `language`
-  set, words are stemmed (`run` finds `Running`). Languages: `ar`, `da`, `de`, `el`, `en`, `es`,
-  `fi`, `fr`, `hu`, `it`, `nl`, `no`, `pt`, `ro`, `ru`, `sv`, `ta` and `tr`.
-- `fuzzy: 'auto'` doesn't allow a typo up to 3 letters, 1 from 4 letters, 2 from 8. A typo match
-  scores below an exact match. In a stemmed field the word is matched two ways: its stem against
-  the indexed stems, with the allowance set by the stem's length, and the word as typed against
-  the words as written. So `vegtables` finds `vegetables` although their stems (`vegtabl`,
-  `veget`) are far apart, and `meetings` (stem `meet`) doesn't reach `vegetables`.
-- Matching words as written needs a second, smaller copy of each stemmed field. It adds about
-  12% to the index and roughly doubles the time of typo queries. Set `fullWordTypos: false` on a
-  field to skip it, at the cost of missing typos that change the stem.
-- `prefix: true` treats the last word as unfinished. In stemmed fields it also matches stems up to
-  3 letters shorter than what was typed (`runni` finds `running`, which is indexed as `run`).
-  Prefixes start at 2 letters.
-- Filters don't change the score. An empty query with filters lists every match.
-- Highlight ranges count UTF-16 units, so `text.slice(start, end)` works directly.
-- Upserts in one call are all-or-nothing: one bad document rejects the batch.
-- Dates go in as a `Date` or milliseconds and come back as milliseconds. Range filters on dates
-  compare to the second.
-- Changing a field's type, stored flag, language or `fullWordTypos` needs a new index (`ERR_TANTIVY_SCHEMA_MISMATCH`). Catch it, call `deleteIndex(path)` and index your data again.
-  Boosts can change freely.
-- One open index per folder can write. Opening a folder that's already open in the app rejects
-  with `ERR_TANTIVY_LOCKED`: share one handle, or `close()` it first. After a JS reload, opening
-  works again, because the module closes the writers the previous JS runtime left open.
+- Every word of the query must appear in at least one of the searched fields.
+- With `fuzzy: 'auto'`, words of up to 3 letters must be exact, words of 4 to 7 letters allow 1
+  typo, and longer words allow 2. A match with a typo ranks below an exact match.
+- With `prefix: true`, the last word matches from its second letter, so `lisb` finds `Lisbon`.
+- Filters never change the ranking. A filter on a date compares to the second.
+- Highlight ranges count positions the way JavaScript strings do, so `text.slice(start, end)`
+  works with emoji and accented letters.
 
-## Repository layout
+## Handling errors
 
-- `src/`: the TypeScript API
-- `ios/`, `android/`: the Expo module glue (Swift, Kotlin) and the generated UniFFI bindings
-- `rust/`: the Rust crate and its tests
-- `scripts/`: builds the prebuilt binaries into `ios/` and `android/`, plus a Swift smoke test
-- `example/`: a test app with a self-test, a search box and a Compare tab
+Every error rejects with a stable `code` from `TantivyErrorCode`, the same on iOS and Android.
+The one to plan for is a schema change. If you change a field's type, `stored`, `language` or
+`fullWordTypos`, the existing index can't be reused. Changing a `boost` is fine.
 
-## Build from source
+```ts
+import { deleteIndex, isTantivyError, openIndex, TantivyErrorCode, type Schema } from 'expo-tantivy';
 
-Needs Rust (rustup with the iOS and Android targets), cargo-ndk, Xcode and the Android NDK.
+async function openNotes(schema: Schema) {
+  try {
+    return await openIndex({ path: 'search/notes', schema });
+  } catch (e) {
+    if (!isTantivyError(e, TantivyErrorCode.SchemaMismatch)) throw e;
+    await deleteIndex('search/notes');
+    const index = await openIndex({ path: 'search/notes', schema });
+    // add your documents again here
+    return index;
+  }
+}
+```
+
+Only one open index can write to a folder. Opening the same path twice rejects with
+`ERR_TANTIVY_LOCKED`, so share one `SearchIndex`, or `close()` it first. After a JavaScript
+reload, the path opens again.
+
+| Code | Description |
+| --- | --- |
+| `ERR_TANTIVY_INVALID_SCHEMA` | Rejects a schema that isn't valid. |
+| `ERR_TANTIVY_SCHEMA_MISMATCH` | Rejects a schema that differs from the one the index was created with. |
+| `ERR_TANTIVY_INVALID_DOCUMENT` | Rejects a document with a missing id or a value of the wrong type. |
+| `ERR_TANTIVY_INVALID_QUERY` | Rejects search options that aren't valid, such as an unknown field. |
+| `ERR_TANTIVY_LOCKED` | Rejects opening a folder that another open index is writing to. |
+| `ERR_TANTIVY_CLOSED` | Rejects writes after the index was closed for writing. Search still works. |
+| `ERR_TANTIVY_INVALID_PATH` | Rejects an empty path or one that leaves the module's folder with `..`. |
+| `ERR_TANTIVY_IO` | Reports that reading or writing the index files failed. |
+| `ERR_TANTIVY_INTERNAL` | Reports a bug in `expo-tantivy`. Open an issue with the message. |
+
+## Not in this version
+
+Sorting by a field, a query language with operators, automatic commits, rebuilding the index
+on a schema change, streamed bulk import and read-only indexes bundled with the app.
+
+## Contributing
+
+The repository has the Rust search core in `rust/`, the Swift and Kotlin module in `ios/` and
+`android/`, the TypeScript API in `src/`, and an example app in `example/` with a self-test, a
+search box and the Compare tab.
+
+You need Rust through rustup, cargo-ndk, Xcode and the Android NDK:
 
 ```sh
-(cd rust && cargo test)       # 13 Rust tests
-scripts/build-ios.sh          # ios/ExpoTantivyFFI.xcframework + ios/generated/expo_tantivy.swift
-scripts/smoke-swift.sh        # runs the Swift bindings against a macOS build
-scripts/build-android.sh      # android/src/main/jniLibs/<abi>/*.so + the Kotlin bindings
+(cd rust && cargo test)       # the Rust tests
+scripts/build-ios.sh          # ios/ExpoTantivyFFI.xcframework and the Swift bindings
+scripts/smoke-swift.sh        # runs the Swift bindings on macOS
+scripts/build-android.sh      # android/src/main/jniLibs and the Kotlin bindings
 npm install && npm run build  # the TypeScript API
 cd example && npm install && npx expo run:ios
 ```
 
-Measured on December 15, 2026 (Xcode 27.2, NDK 29, rustc 1.100.1). Minimums follow Expo SDK 58:
-iOS 16.4, Android API 24.
+The native library adds 1.4 to 1.8 MiB to a download, gzipped:
 
-| Target | Size | Gzipped | Notes |
-| --- | --- | --- | --- |
-| iOS arm64 (linked-size proxy) | 3.2 MB | 1.43 MiB | Measured as a dylib. The stripped `.a` is 24.7 MiB because it has every object file. |
-| Android arm64-v8a | 4.36 MiB | 1.76 MiB | LOAD align 0x4000 |
-| Android armeabi-v7a | 2.72 MiB | 1.36 MiB | LOAD align 0x4000 |
-| Android x86_64 | 5.09 MiB | 1.73 MiB | LOAD align 0x4000 |
+| Target | Size | Gzipped |
+| --- | --- | --- |
+| iOS arm64, linked | 3.2 MB | 1.43 MiB |
+| Android arm64-v8a | 4.36 MiB | 1.76 MiB |
+| Android armeabi-v7a | 2.72 MiB | 1.36 MiB |
+| Android x86_64 | 5.09 MiB | 1.73 MiB |
 
-JNA 5.17.0's `libjnidispatch.so`, which the Android bindings need, is also 16 KB aligned.
-The npm package is 19.8 MiB packed (86 MiB unpacked), mostly the iOS XCFramework.
+Measured on December 15, 2026, with Xcode 27.2, NDK 29 and rustc 1.100.1. The iOS figure is the
+size once linked into an app, because the static library contains every object file. Every
+Android library, and the `libjnidispatch.so` it needs from JNA 5.17.0, is aligned for 16 KB
+memory pages.
+
+## Credits
+
+The search itself is done by [tantivy](https://github.com/quickwit-oss/tantivy), created by Paul
+Masurel and developed by its contributors in the quickwit-oss organization, under the MIT
+license. Its index format, ranking, typo matching and stemming do the work this module exposes.
+Mozilla's [UniFFI](https://github.com/mozilla/uniffi-rs) generates the Swift and Kotlin bindings
+to the Rust code.
+
+This is an independent community module. It is not affiliated with or endorsed by Expo or the
+Tantivy project.
 
 ## License
 
-MIT
+[MIT](LICENSE)
