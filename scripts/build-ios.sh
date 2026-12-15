@@ -34,10 +34,30 @@ rm -rf "$STAGE/ios" "$ROOT/ios/ExpoTantivyFFI.xcframework"
 mkdir -p "$STAGE/ios/device" "$STAGE/ios/sim" "$STAGE/ios/headers/expo_tantivyFFI"
 cp "target/aarch64-apple-ios/release/$LIB" "$STAGE/ios/device/$LIB"
 cp "target/aarch64-apple-ios-sim/release/$LIB" "$STAGE/ios/sim/$LIB"
-# Cargo's strip setting covers linked outputs only. Static libraries keep libstd's and every
-# crate's debug info (about 75% of the file), which would bloat the npm package. Debug info and
-# local symbols aren't needed to link.
-xcrun strip -S -x "$STAGE/ios/device/$LIB" "$STAGE/ios/sim/$LIB"
+# Cargo's strip setting covers linked outputs only, so each archive still holds every crate's
+# object files with their debug info and the names of every internal Rust function. Merge each
+# archive into one object that exports only the functions the Swift bindings call (the ones in
+# the UniFFI header), then strip the rest. This halves the archive, and keeps Rust's standard
+# library symbols from clashing with another Rust library in the same app.
+grep -oE '\b(uniffi|ffi)_expo_tantivy_[A-Za-z0-9_]+' "$STAGE/swift/expo_tantivyFFI.h" | sort -u \
+  | sed 's/^/_/' > "$STAGE/ios/exported-symbols.txt"
+prelink() { # <dir> <ld platform>
+  xcrun ld -r -arch arm64 -platform_version "$2" "$IPHONEOS_DEPLOYMENT_TARGET" "$IPHONEOS_DEPLOYMENT_TARGET" \
+    -force_load "$1/$LIB" -exported_symbols_list "$STAGE/ios/exported-symbols.txt" -o "$1/expo_tantivy.o"
+  xcrun strip -S -x "$1/expo_tantivy.o"
+  rm "$1/$LIB"
+  xcrun libtool -static -o "$1/$LIB" "$1/expo_tantivy.o"
+  rm "$1/expo_tantivy.o"
+  local wanted exported
+  wanted=$(wc -l < "$STAGE/ios/exported-symbols.txt")
+  exported=$(xcrun nm -gU "$1/$LIB" | grep -cE ' _(uniffi|ffi)_expo_tantivy_' || true)
+  if [ "$exported" -ne "$wanted" ]; then
+    echo "error: $1/$LIB exports $exported of the $wanted functions in the header" >&2
+    exit 1
+  fi
+}
+prelink "$STAGE/ios/device" ios
+prelink "$STAGE/ios/sim" ios-simulator
 # Headers go in a subfolder named after the module: every XCFramework's Headers/ is merged
 # into one include path, so a bare module.modulemap would clash with other frameworks.
 cp "$STAGE/swift/expo_tantivyFFI.h" "$STAGE/ios/headers/expo_tantivyFFI/"
