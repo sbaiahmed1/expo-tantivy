@@ -2,9 +2,18 @@
 # Build the iOS XCFramework and the Swift bindings.
 # Output (where the package ships them from): ios/ExpoTantivyFFI.xcframework, ios/generated/expo_tantivy.swift.
 # Scratch files go to rust/target/expo-tantivy/.
-# Needs: macOS with Xcode, rustup with the aarch64-apple-ios and aarch64-apple-ios-sim targets.
+# Needs: macOS with Xcode, rustup with the aarch64-apple-ios and aarch64-apple-ios-sim targets and
+# the llvm-tools component (rustup component add llvm-tools).
 # The simulator slice is Apple silicon only: Intel Macs can't run the iOS simulator with it.
 set -euo pipefail
+
+# Rust's own llvm-objcopy, from the llvm-tools component. It reads the LLVM bitcode that Rust
+# writes, which Apple's tools may be too old to read.
+OBJCOPY="$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin/llvm-objcopy"
+if [ ! -x "$OBJCOPY" ]; then
+  echo "error: llvm-objcopy not found. Run: rustup component add llvm-tools" >&2
+  exit 1
+fi
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CRATE="$ROOT/rust"
@@ -42,10 +51,17 @@ cp "target/aarch64-apple-ios-sim/release/$LIB" "$STAGE/ios/sim/$LIB"
 grep -oE '\b(uniffi|ffi)_expo_tantivy_[A-Za-z0-9_]+' "$STAGE/swift/expo_tantivyFFI.h" | sort -u \
   | sed 's/^/_/' > "$STAGE/ios/exported-symbols.txt"
 prelink() { # <dir> <ld platform>
-  # -S drops the debug info in the linker itself: Xcode 26's strip leaves 69 MiB of it in each
-  # archive, where Xcode 27's removes it.
+  # Rust's standard library and dependencies embed LLVM bitcode (__LLVM,__bitcode) for
+  # cross-crate optimization. Xcode 27's tools drop it; Xcode 26's keep about 69 MiB of it, and
+  # its nm can't read bitcode from Rust's newer LLVM. Remove it before Apple's tools see it.
+  "$OBJCOPY" --remove-section=__LLVM,__bitcode --remove-section=__LLVM,__cmdline "$1/$LIB"
+  # -S drops the debug info in the linker itself.
   xcrun ld -r -S -arch arm64 -platform_version "$2" "$IPHONEOS_DEPLOYMENT_TARGET" "$IPHONEOS_DEPLOYMENT_TARGET" \
     -force_load "$1/$LIB" -exported_symbols_list "$STAGE/ios/exported-symbols.txt" -o "$1/expo_tantivy.o"
+  if xcrun otool -l "$1/expo_tantivy.o" | grep -q 'segname __LLVM'; then
+    echo "error: LLVM bitcode is still in $1/expo_tantivy.o" >&2
+    exit 1
+  fi
   xcrun strip -S -x "$1/expo_tantivy.o"
   rm "$1/$LIB"
   xcrun libtool -static -o "$1/$LIB" "$1/expo_tantivy.o"
