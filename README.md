@@ -62,6 +62,34 @@ with 50,000 generated notes, one run each.
 SQLite FTS5 builds its index faster and doesn't add to your app's size if it already uses
 `expo-sqlite`. If your data is already in SQLite and English prefix search is enough, use FTS5.
 
+<details>
+<summary><strong>The 14 search quality cases</strong></summary>
+
+<br>
+
+Each engine indexes the same 10 short notes. A case passes when the expected note comes first
+and no filtered-out note is in the results. The results were the same on iOS and Android.
+
+| Query | Must find first | What it checks | `expo-tantivy` | SQLite FTS5 | Orama |
+| --- | --- | --- | :---: | :---: | :---: |
+| `budget` | Budget meeting | An exact word | Pass | Pass | Pass |
+| `budjet` | Budget meeting | One wrong letter | Pass | **Fail** | Pass |
+| `lighthuose` | Book notes, about a lighthouse keeper | Swapped letters | Pass | **Fail** | Pass |
+| `vegtables` | Recipe ideas, with roasted vegetables | A missing letter that changes the word's root | Pass | **Fail** | **Fail** |
+| `meetings` | Budget meeting, without Recipe ideas | A plural that finds the singular, with no loose typo match on `vegetables` | Pass | Pass | **Fail** |
+| `runs` | Running log | Other forms of a word | Pass | Pass | Pass |
+| `reunion` | Réunion produit | Accents ignored | Pass | Pass | Pass |
+| `lisb` | Holiday plans, with flights to Lisbon | An unfinished word | Pass | Pass | Pass |
+| `train to po` | Holiday plans, with a train to Porto | An unfinished last word after full words | Pass | Pass | Pass |
+| `river cold` | Running log | Every word must match | Pass | Pass | Pass |
+| `review` | Quarterly review, ranked over a note that says "reviewed" | A match in the title ranks first | Pass | Pass | Pass |
+| `budget?!` | Budget meeting | Punctuation in the query | Pass | Pass | Pass |
+| `plan`, tagged work | Budget meeting, without Holiday plans or Garden plan | A tag filter | Pass | Pass | Pass |
+| `flights`, after November 1 | Tokyo trip, without Holiday plans | A date filter | Pass | Pass | Pass |
+| **Passed** | | | **14 / 14** | **11 / 14** | **12 / 14** |
+
+</details>
+
 The [full results](example/compare/RESULTS.md) list every case, three data sizes, Android, and how
 each engine was set up.
 
