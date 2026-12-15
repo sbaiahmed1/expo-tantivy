@@ -1,0 +1,64 @@
+name: Bug report
+description: Report a reproducible bug or regression in expo-tantivy.
+labels: [bug]
+body:
+  - type: checkboxes
+    attributes:
+      label: Before submitting
+      options:
+        - label: I tested with the latest version of expo-tantivy.
+          required: true
+        - label: I searched the existing issues for this bug.
+          required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: Bug summary
+      description: What happened, and what did you expect instead? Include error codes and messages.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: The schema, a few documents and the search that misbehaves. A minimal repository helps most.
+      render: ts
+    validations:
+      required: true
+  - type: input
+    id: library-version
+    attributes:
+      label: expo-tantivy version
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: expo-version
+    attributes:
+      label: Expo SDK
+      placeholder: '58'
+    validations:
+      required: true
+  - type: dropdown
+    id: platforms
+    attributes:
+      label: Platforms
+      multiple: true
+      options:
+        - iOS
+        - Android
+    validations:
+      required: true
+  - type: dropdown
+    id: linking
+    attributes:
+      label: iOS linking
+      options:
+        - CocoaPods
+        - Swift Package Manager
+        - Not iOS
+  - type: input
+    id: device
+    attributes:
+      label: Device or simulator, and OS version
+      placeholder: iPhone 17 Pro simulator, iOS 27.2

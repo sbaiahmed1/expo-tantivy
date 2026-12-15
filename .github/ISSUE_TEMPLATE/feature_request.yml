@@ -1,0 +1,17 @@
+name: Feature request
+description: Suggest an option, query feature or platform expo-tantivy should support.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The search your app needs, and what's missing or awkward today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like?
+      description: The API you have in mind, if any.
+      render: ts
