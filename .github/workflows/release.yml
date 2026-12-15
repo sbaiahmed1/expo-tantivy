@@ -165,7 +165,9 @@ jobs:
         run: node scripts/set-version.mjs "$VERSION"
 
       - name: Install the Rust iOS targets
-        run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+        run: |
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+          rustup component add llvm-tools
 
       # No Rust cache, so a release never ships a stale build.
       - name: Build the Rust core for iOS
