@@ -21,8 +21,15 @@ Pod::Spec.new do |s|
   # `expo_tantivyFFI` module map that ios/generated/expo_tantivy.swift imports.
   s.vendored_frameworks = 'ExpoTantivyFFI.xcframework'
 
+  # The simulator slice is Apple silicon only. A build for every simulator architecture, such as
+  # a Release build or a generic simulator destination, would otherwise try to link an Intel
+  # slice that doesn't exist. The app needs the setting too, because it links the library.
   s.pod_target_xcconfig = {
     'DEFINES_MODULE' => 'YES',
+    'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'x86_64',
+  }
+  s.user_target_xcconfig = {
+    'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'x86_64',
   }
 
   # Only our Swift: a ** glob would also pick up the headers inside the XCFramework.

@@ -207,7 +207,7 @@ jobs:
           xcode-version: ${{ env.XCODE_VERSION }}
 
       - name: Install the Rust iOS targets
-        run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+        run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim
 
       - name: Cache Rust builds
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -270,7 +270,7 @@ jobs:
           xcode-version: ${{ env.XCODE_VERSION }}
 
       - name: Install the Rust iOS targets
-        run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+        run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim
 
       - name: Cache Rust builds
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -358,6 +358,8 @@ jobs:
         working-directory: ${{ env.APP_DIR }}/ios
         run: |
           set -o pipefail
+          # The library's simulator slice is Apple silicon only, and a SwiftPM package can't
+          # exclude Intel for the app, so the app build does.
           xcodebuild -project spmapp.xcodeproj -scheme spmapp -configuration Debug \
-            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' EXCLUDED_ARCHS=x86_64 \
             CODE_SIGNING_ALLOWED=NO build | xcpretty

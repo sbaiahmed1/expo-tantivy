@@ -2,7 +2,8 @@
 # Build the iOS XCFramework and the Swift bindings.
 # Output (where the package ships them from): ios/ExpoTantivyFFI.xcframework, ios/generated/expo_tantivy.swift.
 # Scratch files go to rust/target/expo-tantivy/.
-# Needs: macOS with Xcode, rustup with the aarch64-apple-ios, aarch64-apple-ios-sim and x86_64-apple-ios targets.
+# Needs: macOS with Xcode, rustup with the aarch64-apple-ios and aarch64-apple-ios-sim targets.
+# The simulator slice is Apple silicon only: Intel Macs can't run the iOS simulator with it.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -16,7 +17,7 @@ export IPHONEOS_DEPLOYMENT_TARGET="${IPHONEOS_DEPLOYMENT_TARGET:-16.4}"
 cd "$CRATE"
 
 echo "==> Release static libraries (iOS $IPHONEOS_DEPLOYMENT_TARGET)"
-for t in aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios; do
+for t in aarch64-apple-ios aarch64-apple-ios-sim; do
   cargo build --locked --release --lib --target "$t"
 done
 
@@ -32,10 +33,7 @@ echo "==> XCFramework"
 rm -rf "$STAGE/ios" "$ROOT/ios/ExpoTantivyFFI.xcframework"
 mkdir -p "$STAGE/ios/device" "$STAGE/ios/sim" "$STAGE/ios/headers/expo_tantivyFFI"
 cp "target/aarch64-apple-ios/release/$LIB" "$STAGE/ios/device/$LIB"
-lipo -create \
-  "target/aarch64-apple-ios-sim/release/$LIB" \
-  "target/x86_64-apple-ios/release/$LIB" \
-  -output "$STAGE/ios/sim/$LIB"
+cp "target/aarch64-apple-ios-sim/release/$LIB" "$STAGE/ios/sim/$LIB"
 # Cargo's strip setting covers linked outputs only. Static libraries keep libstd's and every
 # crate's debug info (about 75% of the file), which would bloat the npm package. Debug info and
 # local symbols aren't needed to link.
@@ -61,7 +59,7 @@ echo "==> Sizes"
 human() { awk -v b="$1" 'BEGIN { printf "%.2f MiB", b / 1048576 }'; }
 DYLIB="target/aarch64-apple-ios/release/libexpo_tantivy.dylib"
 printf "  device .a, stripped (not app cost)     %s\n" "$(human "$(stat -f %z "$STAGE/ios/device/$LIB")")"
-printf "  simulator .a, stripped (two archs)     %s\n" "$(human "$(stat -f %z "$STAGE/ios/sim/$LIB")")"
+printf "  simulator .a, stripped                 %s\n" "$(human "$(stat -f %z "$STAGE/ios/sim/$LIB")")"
 printf "  XCFramework                            %s\n" "$(du -sh "$ROOT/ios/ExpoTantivyFFI.xcframework" | cut -f1)"
 printf "  device dylib (linked-size proxy)       %s, gzip %s\n" \
   "$(human "$(stat -f %z "$DYLIB")")" "$(human "$(gzip -9c "$DYLIB" | wc -c)")"
