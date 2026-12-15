@@ -246,9 +246,9 @@ jobs:
     # pull request would otherwise take a second macOS runner.
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
-    # Expo 58's SwiftPM plugin is a preview. Locally (Xcode 27.2) its own expo-modules-macros
-    # target fails to load SwiftSyntax, with or without this package, so this job reports
-    # without blocking until that works upstream.
+    # Expo 58's SwiftPM plugin is a preview and fails in Expo's own packages before it compiles
+    # this one (see the FIXME on the workaround step below), so this job reports without
+    # blocking until that works upstream.
     continue-on-error: true
 
     env:
@@ -300,6 +300,58 @@ jobs:
           # Expo apps don't use @react-native-community/cli, so the autolinking config comes
           # from expo-modules-autolinking.
           node node_modules/react-native/scripts/setup-apple-spm.js add --deintegrate --yes \
+            --config-command '["npx","expo-modules-autolinking","react-native-config","--json","--platform","ios"]'
+
+      # FIXME(expo-spm): remove this step once Expo's SwiftPM manifests declare an iOS platform.
+      #
+      # Expo SDK 58 (preview SwiftPM plugin) ships two manifests without one, so SwiftPM treats
+      # them as iOS 12 and Xcode 26 stops before any expo-tantivy code is compiled:
+      #   1. node_modules/expo-modules-macros/Package.swift declares only `.macOS(.v13)`, and
+      #      swift-syntax needs iOS 13: "The package product 'SwiftSyntax' requires minimum
+      #      platform version 13.0 for the iOS platform, but this target supports 12.0".
+      #   2. The ExpoModulesCoreHeaders manifest that node_modules/expo/scripts/spm/direct.js
+      #      generates has no `platforms` at all, and React Native's ReactAppHeaders needs iOS 15:
+      #      "The package product 'ReactAppHeaders' requires minimum platform version 15.0".
+      # The step adds `.iOS("15.1")`, Expo SDK 58's deployment target, to both, then regenerates
+      # the SwiftPM setup. It warns instead of failing when a manifest no longer matches, and says
+      # so when Expo has fixed it.
+      #
+      # Known to remain after it: with Xcode 27.2 (tried locally on December 15, 2026), Expo's
+      # ExpoModulesMacrosCore target still can't load the swift-syntax modules ("Unable to
+      # resolve module dependency: 'SwiftSyntax'"). Also upstream; not tried on CI's Xcode 26 yet.
+      # react-native-blur doesn't hit any of this: its SwiftPM job uses a bare React Native app
+      # with no Expo packages.
+      - name: Work around Expo's SwiftPM manifests (FIXME)
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          node - <<'JS'
+          const fs = require('fs');
+          const patches = [
+            {
+              file: 'node_modules/expo-modules-macros/Package.swift',
+              from: 'platforms: [.macOS(.v13)],',
+              to: 'platforms: [.macOS(.v13), .iOS("15.1")],',
+            },
+            {
+              file: 'node_modules/expo/scripts/spm/direct.js',
+              from: 'let package = Package(\n    name: "${name}",\n',
+              to: 'let package = Package(\n    name: "${name}",\n    platforms: [.iOS("15.1")],\n',
+            },
+          ];
+          for (const { file, from, to } of patches) {
+            const text = fs.readFileSync(file, 'utf8');
+            if (text.includes(to)) continue;
+            if (/\.iOS\(/.test(text.split('targets:')[0])) {
+              console.log(`::notice::${file} now declares an iOS platform; the FIXME step may be obsolete.`);
+            } else if (!text.includes(from)) {
+              console.log(`::warning::${file} changed; the FIXME workaround no longer applies to it.`);
+            } else {
+              fs.writeFileSync(file, text.replace(from, to));
+              console.log(`patched ${file}`);
+            }
+          }
+          JS
+          node node_modules/react-native/scripts/setup-apple-spm.js update --yes \
             --config-command '["npx","expo-modules-autolinking","react-native-config","--json","--platform","ios"]'
 
       - name: Build the app for iOS with SwiftPM
