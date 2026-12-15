@@ -1,0 +1,39 @@
+[package]
+name = "expo-tantivy"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+license = "MIT OR Apache-2.0"
+description = "On-device full-text search for Expo apps, built on tantivy and exposed through UniFFI."
+publish = false
+
+[lib]
+name = "expo_tantivy"
+# lib: Rust tests. cdylib: Android .so and bindgen input. staticlib: iOS XCFramework.
+crate-type = ["lib", "cdylib", "staticlib"]
+
+[dependencies]
+tantivy = { version = "=0.27.0", default-features = false, features = ["mmap", "stemmer", "lz4-compression"] }
+uniffi = "=0.33.0"
+serde_json = "1"
+thiserror = "2"
+
+[dev-dependencies]
+tempfile = "3"
+
+[features]
+# Only the bindgen binary needs this; the mobile libraries never build it.
+cli = ["uniffi/cli"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "uniffi-bindgen.rs"
+required-features = ["cli"]
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+# unwind, not abort: UniFFI turns a Rust panic into a catchable error only with unwinding.
+panic = "unwind"
+strip = true
