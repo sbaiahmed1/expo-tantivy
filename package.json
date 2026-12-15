@@ -11,7 +11,8 @@
     "test": "node internal/module_scripts/test.js",
     "prepare": "node internal/module_scripts/prepare.js",
     "open:ios": "node internal/module_scripts/open-ios.js",
-    "open:android": "node internal/module_scripts/open-android.js"
+    "open:android": "node internal/module_scripts/open-android.js",
+    "release": "release-it"
   },
   "keywords": [
     "react-native",
@@ -30,13 +31,14 @@
   "author": "Ahmed Sbai (https://github.com/sbaiahmed1)",
   "license": "MIT",
   "homepage": "https://github.com/sbaiahmed1/expo-tantivy#readme",
-  "dependencies": {},
   "devDependencies": {
     "@babel/core": "^7.26.0",
     "@react-native/jest-preset": "0.88.1",
+    "@release-it/conventional-changelog": "^11.0.1",
     "@types/jest": "^30.0.0",
     "@types/react": "~19.3.0",
     "babel-preset-expo": "~58.0.22",
+    "conventional-changelog-conventionalcommits": "^9.3.1",
     "eslint": "~9.39.4",
     "eslint-config-universe": "^16.1.2",
     "expo": "^58.0.21",
@@ -45,6 +47,7 @@
     "prettier": "^3.0.0",
     "react": "19.3.0",
     "react-native": "0.88.1",
+    "release-it": "^20.2.1",
     "typescript": "~6.0.3"
   },
   "jest": {
@@ -57,5 +60,78 @@
     "expo": "*",
     "react": "*",
     "react-native": "*"
+  },
+  "release-it": {
+    "git": {
+      "commitMessage": "chore: release ${version}",
+      "tagName": "v${version}"
+    },
+    "npm": {
+      "publish": true
+    },
+    "github": {
+      "release": true
+    },
+    "plugins": {
+      "@release-it/conventional-changelog": {
+        "preset": {
+          "name": "conventionalcommits",
+          "types": [
+            {
+              "type": "feat",
+              "section": "Features"
+            },
+            {
+              "type": "fix",
+              "section": "Bug Fixes"
+            },
+            {
+              "type": "perf",
+              "section": "Performance Improvements"
+            },
+            {
+              "type": "revert",
+              "section": "Reverts"
+            },
+            {
+              "type": "docs",
+              "section": "Documentation"
+            },
+            {
+              "type": "refactor",
+              "hidden": true
+            },
+            {
+              "type": "test",
+              "hidden": true
+            },
+            {
+              "type": "build",
+              "hidden": true
+            },
+            {
+              "type": "ci",
+              "hidden": true
+            },
+            {
+              "type": "chore",
+              "hidden": true
+            },
+            {
+              "type": "style",
+              "hidden": true
+            }
+          ]
+        },
+        "infile": "CHANGELOG.md",
+        "header": "# Changelog",
+        "writerOpts": {
+          "generateOn": "neverSplitAtTags"
+        }
+      }
+    },
+    "hooks": {
+      "after:bump": "node scripts/set-version.mjs ${version}"
+    }
   }
 }
