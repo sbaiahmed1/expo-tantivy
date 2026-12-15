@@ -42,7 +42,9 @@ cp "target/aarch64-apple-ios-sim/release/$LIB" "$STAGE/ios/sim/$LIB"
 grep -oE '\b(uniffi|ffi)_expo_tantivy_[A-Za-z0-9_]+' "$STAGE/swift/expo_tantivyFFI.h" | sort -u \
   | sed 's/^/_/' > "$STAGE/ios/exported-symbols.txt"
 prelink() { # <dir> <ld platform>
-  xcrun ld -r -arch arm64 -platform_version "$2" "$IPHONEOS_DEPLOYMENT_TARGET" "$IPHONEOS_DEPLOYMENT_TARGET" \
+  # -S drops the debug info in the linker itself: Xcode 26's strip leaves 69 MiB of it in each
+  # archive, where Xcode 27's removes it.
+  xcrun ld -r -S -arch arm64 -platform_version "$2" "$IPHONEOS_DEPLOYMENT_TARGET" "$IPHONEOS_DEPLOYMENT_TARGET" \
     -force_load "$1/$LIB" -exported_symbols_list "$STAGE/ios/exported-symbols.txt" -o "$1/expo_tantivy.o"
   xcrun strip -S -x "$1/expo_tantivy.o"
   rm "$1/$LIB"
