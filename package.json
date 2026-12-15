@@ -28,7 +28,7 @@
     "url": "https://github.com/sbaiahmed1/expo-tantivy/issues"
   },
   "author": "Ahmed Sbai (https://github.com/sbaiahmed1)",
-  "license": "MIT OR Apache-2.0",
+  "license": "MIT",
   "homepage": "https://github.com/sbaiahmed1/expo-tantivy#readme",
   "dependencies": {},
   "devDependencies": {

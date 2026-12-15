@@ -129,4 +129,4 @@ The npm package is 19.8 MiB packed (86 MiB unpacked), mostly the iOS XCFramework
 
 ## License
 
-MIT or Apache-2.0, at your choice.
+MIT

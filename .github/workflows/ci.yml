@@ -96,7 +96,7 @@ jobs:
             const has = (p) => files.some((f) => f === p || f.startsWith(p + "/"));
             const required = ["build/index.js", "build/index.d.ts", "Package.swift", "ios/ExpoTantivy.podspec",
               "ios/generated/expo_tantivy.swift", "android/build.gradle", "android/proguard-rules.pro",
-              "expo-module.config.json", "LICENSE-MIT", "LICENSE-APACHE"];
+              "expo-module.config.json", "LICENSE"];
             const forbidden = ["rust", "example", "scripts", "internal", "HANDOVER.md", ".github", "eslint.config.cjs"];
             const missing = required.filter((p) => !has(p));
             const leaked = forbidden.filter(has);
