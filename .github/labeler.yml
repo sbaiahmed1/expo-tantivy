@@ -1,0 +1,46 @@
+rust:
+  - changed-files:
+      - any-glob-to-any-file:
+          - rust/**
+
+android:
+  - changed-files:
+      - any-glob-to-any-file:
+          - android/**
+          - scripts/build-android.sh
+
+ios:
+  - changed-files:
+      - any-glob-to-any-file:
+          - ios/**
+          - Package.swift
+          - scripts/build-ios.sh
+          - scripts/smoke-swift.sh
+          - scripts/smoke/**
+
+typescript:
+  - changed-files:
+      - any-glob-to-any-file:
+          - src/**
+
+example:
+  - changed-files:
+      - any-glob-to-any-file:
+          - example/**
+
+documentation:
+  - changed-files:
+      - any-glob-to-any-file:
+          - '**/*.md'
+
+build:
+  - changed-files:
+      - any-glob-to-any-file:
+          - .github/**
+          - internal/**
+          - package.json
+          - package-lock.json
+          - tsconfig*.json
+          - eslint.config.cjs
+          - .nvmrc
+          - .npmignore
