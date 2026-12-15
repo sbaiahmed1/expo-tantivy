@@ -28,6 +28,9 @@ __tests__
 /DEVELOPMENT.md
 
 /babel.config.js
+/eslint.config.cjs
+/.nvmrc
+/Package.resolved
 /internal/module_scripts/
 /android/src/androidTest/**
 /android/src/test/**
