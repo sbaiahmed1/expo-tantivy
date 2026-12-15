@@ -1,0 +1,29 @@
+name: Setup
+description: Set up Node.js and install the package's dependencies, and the example app's when asked
+
+inputs:
+  example:
+    description: Also install the example app's dependencies
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Node.js
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      with:
+        node-version-file: .nvmrc
+        cache: npm
+        cache-dependency-path: |
+          package-lock.json
+          example/package-lock.json
+
+    - name: Install dependencies
+      run: npm ci --no-audit --no-fund
+      shell: bash
+
+    - name: Install example dependencies
+      if: inputs.example == 'true'
+      working-directory: example
+      run: npm ci --no-audit --no-fund
+      shell: bash

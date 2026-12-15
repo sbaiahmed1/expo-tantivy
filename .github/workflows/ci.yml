@@ -1,0 +1,301 @@
+name: CI
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  merge_group:
+    types:
+      - checks_requested
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  lint:
+    name: Lint and typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+
+      - name: Setup
+        uses: ./.github/actions/setup
+        with:
+          example: 'true'
+
+      - name: Lint the package
+        run: npm run lint
+
+      - name: Typecheck the package
+        run: npx tsc --noEmit -p .
+
+      - name: Typecheck the example app
+        run: npx tsc --noEmit -p example
+
+  rust:
+    name: Rust core
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+
+      - name: Install the Rust tools
+        run: rustup component add rustfmt clippy
+
+      - name: Cache Rust builds
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rust
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Tests
+        run: cargo test --locked
+
+  package:
+    name: npm package contents
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+
+      # npm ci runs `prepare`, which compiles src/ into build/.
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      # The native binaries come from the build jobs, so only the rest of the file list is
+      # checked here: what must ship, and what must never ship.
+      - name: Check the packed file list
+        run: |
+          npm pack --dry-run --json --ignore-scripts > pack.json
+          node -e '
+            const files = JSON.parse(require("fs").readFileSync("pack.json", "utf8"))[0].files.map((f) => f.path);
+            const has = (p) => files.some((f) => f === p || f.startsWith(p + "/"));
+            const required = ["build/index.js", "build/index.d.ts", "Package.swift", "ios/ExpoTantivy.podspec",
+              "ios/generated/expo_tantivy.swift", "android/build.gradle", "android/proguard-rules.pro",
+              "expo-module.config.json", "LICENSE-MIT", "LICENSE-APACHE"];
+            const forbidden = ["rust", "example", "scripts", "internal", "HANDOVER.md", ".github", "eslint.config.cjs"];
+            const missing = required.filter((p) => !has(p));
+            const leaked = forbidden.filter(has);
+            for (const p of missing) console.log(`::error::Missing from the package: ${p}`);
+            for (const p of leaked) console.log(`::error::Must not be in the package: ${p}`);
+            console.log(`${files.length} files checked`);
+            process.exit(missing.length || leaked.length ? 1 : 0);
+          '
+
+  build-android:
+    name: Build Android
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+
+      - name: Setup
+        uses: ./.github/actions/setup
+        with:
+          example: 'true'
+
+      - name: Install JDK
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: Finalize Android SDK
+        run: |
+          /bin/bash -c "yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null"
+
+      - name: Install the Rust Android targets
+        run: rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+
+      - name: Install cargo-ndk
+        uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+        with:
+          tool: cargo-ndk
+
+      - name: Cache Rust builds
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rust
+          key: android
+
+      # Also checks that every library is 16 KB page aligned.
+      - name: Build the Rust core for Android
+        run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" ./scripts/build-android.sh
+
+      - name: Check the committed Kotlin bindings are up to date
+        run: |
+          if ! git diff --exit-code -- android/src/main/java/uniffi; then
+            echo "::error::The Kotlin bindings are stale. Run scripts/build-android.sh and commit the result."
+            exit 1
+          fi
+
+      - name: Prebuild the example app for Android
+        working-directory: example
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Cache Gradle
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            ~/.gradle/wrapper
+            ~/.gradle/caches
+          key: ${{ runner.os }}-gradle-${{ hashFiles('example/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      # Release, so R8 runs and the JNA and UniFFI keep rules are exercised.
+      - name: Build the example app (release, minified)
+        working-directory: example/android
+        env:
+          JAVA_OPTS: '-XX:MaxHeapSize=6g'
+        run: ./gradlew assembleRelease --no-daemon
+
+  build-ios:
+    name: Build iOS (CocoaPods)
+    runs-on: macos-latest
+
+    env:
+      XCODE_VERSION: 26
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+
+      - name: Setup
+        uses: ./.github/actions/setup
+        with:
+          example: 'true'
+
+      - name: Use appropriate Xcode version
+        uses: maxim-lobanov/setup-xcode@60606e260d2fc5762a71e64e74b2174e8ea3c8bd # v1.6.0
+        with:
+          xcode-version: ${{ env.XCODE_VERSION }}
+
+      - name: Install the Rust iOS targets
+        run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+
+      - name: Cache Rust builds
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rust
+          key: ios
+
+      - name: Build the Rust core for iOS
+        run: ./scripts/build-ios.sh
+
+      - name: Check the committed Swift bindings are up to date
+        run: |
+          if ! git diff --exit-code -- ios/generated; then
+            echo "::error::The Swift bindings are stale. Run scripts/build-ios.sh and commit the result."
+            exit 1
+          fi
+
+      - name: Run the Swift bindings on macOS
+        run: ./scripts/smoke-swift.sh
+
+      - name: Prebuild the example app for iOS
+        working-directory: example
+        run: npx expo prebuild --platform ios
+
+      - name: Build the example app (release, simulator)
+        working-directory: example/ios
+        run: |
+          set -o pipefail
+          xcodebuild -workspace expotantivyexample.xcworkspace -scheme expotantivyexample \
+            -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build | xcpretty
+
+  build-ios-spm:
+    name: Build iOS (SwiftPM, preview)
+    runs-on: macos-latest
+    # Expo 58's SwiftPM plugin is a preview. Locally (Xcode 27.2) its own expo-modules-macros
+    # target fails to load SwiftSyntax, with or without this package, so this job reports
+    # without blocking until that works upstream.
+    continue-on-error: true
+
+    env:
+      XCODE_VERSION: 26
+      APP_DIR: ${{ github.workspace }}/../spmapp
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: Use appropriate Xcode version
+        uses: maxim-lobanov/setup-xcode@60606e260d2fc5762a71e64e74b2174e8ea3c8bd # v1.6.0
+        with:
+          xcode-version: ${{ env.XCODE_VERSION }}
+
+      - name: Install the Rust iOS targets
+        run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+
+      - name: Cache Rust builds
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rust
+          key: ios
+
+      - name: Build the Rust core for iOS
+        run: ./scripts/build-ios.sh
+
+      - name: Pack the library
+        run: npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP"
+
+      # A fresh Expo app consumes the library the way a SwiftPM user does: from the packed
+      # tarball, through React Native's SwiftPM tooling with Expo's plugin. Unlike
+      # react-native-blur, a bare React Native app can't host an Expo module.
+      - name: Create an Expo app that uses SwiftPM
+        run: |
+          EXPO_VERSION=$(node -p "require('./example/package.json').dependencies.expo")
+          SDK=$(node -p "'$EXPO_VERSION'.replace(/^[~^]/, '').split('.')[0]")
+          cd "$(dirname "$APP_DIR")"
+          npx --yes create-expo-app@latest spmapp --template "blank-typescript@sdk-$SDK" --no-install
+          cd spmapp
+          npm install --no-audit --no-fund
+          npm install --no-audit --no-fund "$RUNNER_TEMP"/expo-tantivy-*.tgz
+          npx expo prebuild --platform ios --no-install
+          # Expo apps don't use @react-native-community/cli, so the autolinking config comes
+          # from expo-modules-autolinking.
+          node node_modules/react-native/scripts/setup-apple-spm.js add --deintegrate --yes \
+            --config-command '["npx","expo-modules-autolinking","react-native-config","--json","--platform","ios"]'
+
+      - name: Build the app for iOS with SwiftPM
+        working-directory: ${{ env.APP_DIR }}/ios
+        run: |
+          set -o pipefail
+          xcodebuild -project spmapp.xcodeproj -scheme spmapp -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build | xcpretty
