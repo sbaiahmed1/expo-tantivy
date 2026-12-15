@@ -13,9 +13,9 @@ let dir = FileManager.default.temporaryDirectory
 defer { try? FileManager.default.removeItem(atPath: dir) }
 
 let fields = [
-    FieldDef(name: "id", kind: .id, stored: true, boost: nil, language: nil),
-    FieldDef(name: "title", kind: .text, stored: true, boost: 2, language: "en"),
-    FieldDef(name: "body", kind: .text, stored: true, boost: nil, language: "en"),
+    FieldDef(name: "id", kind: .id, stored: true, boost: nil, language: nil, fullWordTypos: nil),
+    FieldDef(name: "title", kind: .text, stored: true, boost: 2, language: "en", fullWordTypos: nil),
+    FieldDef(name: "body", kind: .text, stored: true, boost: nil, language: "en", fullWordTypos: nil),
 ]
 
 do {
