@@ -5,9 +5,12 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    # Minor and patch updates come together; a major version gets its own pull request, since it
+    # can change runner requirements.
     groups:
       actions:
         patterns: ['*']
+        update-types: [minor, patch]
     commit-message:
       prefix: ci
 
@@ -26,20 +29,27 @@ updates:
       prefix: build
       include: scope
 
-  # Expo and React Native move together with an SDK upgrade, done by hand with
-  # `npx expo install --fix`, so Dependabot leaves them alone.
+  # The dev toolchain (Babel, TypeScript, ESLint, the React Native presets) is pinned by the Expo
+  # SDK and moves with an SDK upgrade, done by hand with `npx expo install --fix`. Dependabot only
+  # proposes minor and patch updates, and leaves the SDK-pinned packages alone.
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: monthly
     ignore:
+      - dependency-name: '*'
+        update-types: [version-update:semver-major]
       - dependency-name: 'expo*'
       - dependency-name: 'react'
       - dependency-name: 'react-native'
+      - dependency-name: '@react-native/*'
+      - dependency-name: '@babel/*'
+      - dependency-name: 'typescript'
       - dependency-name: '@types/react'
     groups:
       npm-dev:
         dependency-type: development
+        update-types: [minor, patch]
     commit-message:
       prefix: build
       include: scope
