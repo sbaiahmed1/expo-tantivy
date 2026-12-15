@@ -1,5 +1,7 @@
 <div align="center">
 
+![A crab with a magnifying glass looks through a box of index cards, beside the words "Full-text search" and "Run Tantivy offline in your Expo app"](.github/assets/cover.png)
+
 # `expo-tantivy`
 
 **Fast, typo-tolerant offline search for Expo apps.**
