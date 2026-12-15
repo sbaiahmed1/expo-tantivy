@@ -1,0 +1,28 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.tantivy'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.tantivy"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+    // JNA and the UniFFI bindings are found by reflection; keep them in minified apps.
+    consumerProguardFiles 'proguard-rules.pro'
+  }
+  lintOptions {
+    abortOnError false
+  }
+  // The prebuilt Rust libraries (scripts/build-android.sh) live in src/main/jniLibs/<abi>/,
+  // which Gradle packages by default.
+}
+
+dependencies {
+  // UniFFI's Kotlin bindings call Rust through JNA. The aar, not the jar: it carries
+  // libjnidispatch.so for every ABI (16 KB aligned as of 5.17.0).
+  implementation 'net.java.dev.jna:jna:5.17.0@aar'
+}
