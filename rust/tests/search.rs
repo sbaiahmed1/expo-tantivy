@@ -409,7 +409,10 @@ fn typos_that_change_the_stem() {
         index.commit().unwrap();
         let mut o = opts("vegtables");
         o.fuzzy = Fuzzy::Auto;
-        o.highlight = Some(HighlightOptions { fields: vec!["body".into()], max_chars: Some(80) });
+        o.highlight = Some(HighlightOptions {
+            fields: vec!["body".into()],
+            max_chars: Some(80),
+        });
         index.search(o).unwrap()
     };
     // "vegtables" stems to "vegtabl" and "vegetables" to "veget": too far apart as stems.
@@ -419,7 +422,13 @@ fn typos_that_change_the_stem() {
     assert_eq!(ids(&r), vec!["v"]);
     let h = &r.hits[0].highlights[0];
     let r0 = &h.ranges[0];
-    let marked: String = h.fragment.encode_utf16().skip(r0.start as usize).take((r0.end - r0.start) as usize).map(|c| c as u8 as char).collect();
+    let marked: String = h
+        .fragment
+        .encode_utf16()
+        .skip(r0.start as usize)
+        .take((r0.end - r0.start) as usize)
+        .map(|c| c as u8 as char)
+        .collect();
     assert_eq!(marked, "vegetables");
 }
 

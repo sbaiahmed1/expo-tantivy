@@ -323,9 +323,7 @@ impl TantivyIndex {
 
 fn prefix_item(i: usize, e: SearchError) -> SearchError {
     match e {
-        SearchError::InvalidDocument { detail } => {
-            SearchError::doc(format!("item {i}: {detail}"))
-        }
+        SearchError::InvalidDocument { detail } => SearchError::doc(format!("item {i}: {detail}")),
         other => other,
     }
 }
