@@ -9,6 +9,7 @@ on:
   merge_group:
     types:
       - checks_requested
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -108,6 +109,9 @@ jobs:
 
   build-android:
     name: Build Android
+    # macOS and Android runners are scarce. A Dependabot pull request that only bumps action pins
+    # gets the fast checks; the native builds run on main after the merge.
+    if: ${{ !startsWith(github.head_ref, 'dependabot/github_actions/') }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -178,6 +182,9 @@ jobs:
 
   build-ios:
     name: Build iOS (CocoaPods)
+    # macOS and Android runners are scarce. A Dependabot pull request that only bumps action pins
+    # gets the fast checks; the native builds run on main after the merge.
+    if: ${{ !startsWith(github.head_ref, 'dependabot/github_actions/') }}
     runs-on: macos-latest
 
     env:
@@ -235,6 +242,9 @@ jobs:
 
   build-ios-spm:
     name: Build iOS (SwiftPM, preview)
+    # Only on main and on manual runs: it can't pass until Expo's SwiftPM plugin works, and every
+    # pull request would otherwise take a second macOS runner.
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     # Expo 58's SwiftPM plugin is a preview. Locally (Xcode 27.2) its own expo-modules-macros
     # target fails to load SwiftSyntax, with or without this package, so this job reports
