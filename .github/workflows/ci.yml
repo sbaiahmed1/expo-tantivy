@@ -238,9 +238,13 @@ jobs:
         working-directory: example/ios
         run: |
           set -o pipefail
-          xcodebuild -workspace expotantivyexample.xcworkspace -scheme expotantivyexample \
+          # xcpretty hides the linker's details, so on failure print them from the raw log.
+          if ! xcodebuild -workspace expotantivyexample.xcworkspace -scheme expotantivyexample \
             -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            CODE_SIGNING_ALLOWED=NO build | xcpretty
+            CODE_SIGNING_ALLOWED=NO build | tee "$RUNNER_TEMP/xcodebuild.log" | xcpretty; then
+            grep -E -A40 "Undefined symbols|ld: (warning|error)" "$RUNNER_TEMP/xcodebuild.log" | head -120 || true
+            exit 1
+          fi
 
   build-ios-spm:
     name: Build iOS (SwiftPM, preview)
