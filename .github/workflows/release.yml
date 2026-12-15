@@ -165,7 +165,7 @@ jobs:
         run: node scripts/set-version.mjs "$VERSION"
 
       - name: Install the Rust iOS targets
-        run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+        run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim
 
       # No Rust cache, so a release never ships a stale build.
       - name: Build the Rust core for iOS
@@ -275,7 +275,7 @@ jobs:
               "expo-module.config.json", "LICENSE",
               "ios/ExpoTantivyFFI.xcframework/Info.plist",
               "ios/ExpoTantivyFFI.xcframework/ios-arm64/libexpo_tantivy.a",
-              "ios/ExpoTantivyFFI.xcframework/ios-arm64_x86_64-simulator/libexpo_tantivy.a",
+              "ios/ExpoTantivyFFI.xcframework/ios-arm64-simulator/libexpo_tantivy.a",
               "android/src/main/jniLibs/arm64-v8a/libexpo_tantivy.so",
               "android/src/main/jniLibs/armeabi-v7a/libexpo_tantivy.so",
               "android/src/main/jniLibs/x86_64/libexpo_tantivy.so"];

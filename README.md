@@ -116,6 +116,10 @@ with `npx expo run:ios` or `npx expo run:android`.
 On iOS it installs through CocoaPods, the default. Expo's SwiftPM support is still a preview:
 the CI builds an Expo 58 app with it on Xcode 26, with a workaround for two of Expo's own files.
 
+The iOS simulator build runs on Mac computers with Apple silicon only. With CocoaPods, nothing
+else is needed. With SwiftPM, set `EXCLUDED_ARCHS[sdk=iphonesimulator*]` to `x86_64` in your
+app target if a simulator build fails to link.
+
 ## Quick start
 
 Open an index with a schema, add documents, and search:
