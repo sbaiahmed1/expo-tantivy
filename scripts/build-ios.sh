@@ -55,14 +55,15 @@ prelink() { # <dir> <ld platform> <clang target> <sdk>
   # cross-crate optimization. Xcode 27's tools drop it; Xcode 26's keep about 69 MiB of it, and
   # its nm can't read bitcode from Rust's newer LLVM. Remove it before Apple's tools see it.
   "$OBJCOPY" --remove-section=__LLVM,__bitcode --remove-section=__LLVM,__cmdline "$1/$LIB"
-  # -S drops the debug info in the linker itself.
-  xcrun ld -r -S -arch arm64 -platform_version "$2" "$IPHONEOS_DEPLOYMENT_TARGET" "$IPHONEOS_DEPLOYMENT_TARGET" \
+  # The linker drops the debug info (-S) and the local symbols (-x) itself. Don't run strip on the
+  # result: Xcode 26's strip turns the unwind info's reference to _rust_eh_personality into an
+  # undefined symbol, and the app fails to link.
+  xcrun ld -r -S -x -arch arm64 -platform_version "$2" "$IPHONEOS_DEPLOYMENT_TARGET" "$IPHONEOS_DEPLOYMENT_TARGET" \
     -force_load "$1/$LIB" -exported_symbols_list "$STAGE/ios/exported-symbols.txt" -o "$1/expo_tantivy.o"
   if xcrun otool -l "$1/expo_tantivy.o" | grep -q 'segname __LLVM'; then
     echo "error: LLVM bitcode is still in $1/expo_tantivy.o" >&2
     exit 1
   fi
-  xcrun strip -S -x "$1/expo_tantivy.o"
   rm "$1/$LIB"
   xcrun libtool -static -o "$1/$LIB" "$1/expo_tantivy.o"
   rm "$1/expo_tantivy.o"
