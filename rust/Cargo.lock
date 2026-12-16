@@ -407,7 +407,7 @@ dependencies = [
 
 [[package]]
 name = "expo-tantivy"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde_json",
  "tantivy",

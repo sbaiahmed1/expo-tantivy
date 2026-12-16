@@ -1,6 +1,6 @@
 {
   "name": "expo-tantivy",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Offline full-text search for Expo apps, built on tantivy (Rust).",
   "main": "build/index.js",
   "types": "build/index.d.ts",

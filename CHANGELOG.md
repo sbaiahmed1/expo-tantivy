@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.1](https://github.com/sbaiahmed1/expo-tantivy/compare/v0.1.0...v0.1.1) (2026-12-16)
+
+### ⚠ BREAKING CHANGES
+
+* **ios:** the iOS simulator build needs a Mac with Apple silicon.
+
+* **ios:** drop the Intel simulator slice ([776a911](https://github.com/sbaiahmed1/expo-tantivy/commit/776a911de4e27431ba63343292abda562d3dd210))
+
 ## 0.1.0 (2026-12-15)
 
 ### Features
