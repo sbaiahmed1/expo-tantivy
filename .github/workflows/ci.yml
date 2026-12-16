@@ -220,6 +220,11 @@ jobs:
       - name: Build the Rust core for iOS
         run: ./scripts/build-ios.sh
 
+      # TEMPORARY: remove with scripts/diag-prelink.sh before merging.
+      - name: Diagnose the merged library (temporary)
+        if: ${{ always() }}
+        run: ./scripts/diag-prelink.sh
+
       - name: Check the committed Swift bindings are up to date
         run: |
           if ! git diff --exit-code -- ios/generated; then
