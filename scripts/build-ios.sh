@@ -50,7 +50,7 @@ cp "target/aarch64-apple-ios-sim/release/$LIB" "$STAGE/ios/sim/$LIB"
 # library symbols from clashing with another Rust library in the same app.
 grep -oE '\b(uniffi|ffi)_expo_tantivy_[A-Za-z0-9_]+' "$STAGE/swift/expo_tantivyFFI.h" | sort -u \
   | sed 's/^/_/' > "$STAGE/ios/exported-symbols.txt"
-prelink() { # <dir> <ld platform>
+prelink() { # <dir> <ld platform> <clang target> <sdk>
   # Rust's standard library and dependencies embed LLVM bitcode (__LLVM,__bitcode) for
   # cross-crate optimization. Xcode 27's tools drop it; Xcode 26's keep about 69 MiB of it, and
   # its nm can't read bitcode from Rust's newer LLVM. Remove it before Apple's tools see it.
@@ -73,9 +73,28 @@ prelink() { # <dir> <ld platform>
     echo "error: $1/$LIB exports $exported of the $wanted functions in the header" >&2
     exit 1
   fi
+  link_check "$1/$LIB" "$3" "$4"
 }
-prelink "$STAGE/ios/device" ios
-prelink "$STAGE/ios/sim" ios-simulator
+# Links the finished library into a throwaway dynamic library, the way an app links it. The
+# merge can produce an archive that looks right and still fails to link, depending on the
+# Xcode version, so the build fails here instead of in the app.
+link_check() { # <archive> <clang target> <sdk>
+  local leaked
+  leaked=$(xcrun nm -u "$1" | grep -E '^(_rust_|__ZN|__R)' || true)
+  if [ -n "$leaked" ]; then
+    echo "error: $1 needs Rust symbols it should define itself:" >&2
+    echo "$leaked" >&2
+    exit 1
+  fi
+  if ! xcrun -sdk "$3" clang -target "$2" -dynamiclib -Wl,-force_load,"$1" \
+    -o "$STAGE/ios/link-check.dylib"; then
+    echo "error: $1 doesn't link" >&2
+    exit 1
+  fi
+  rm "$STAGE/ios/link-check.dylib"
+}
+prelink "$STAGE/ios/device" ios "arm64-apple-ios$IPHONEOS_DEPLOYMENT_TARGET" iphoneos
+prelink "$STAGE/ios/sim" ios-simulator "arm64-apple-ios$IPHONEOS_DEPLOYMENT_TARGET-simulator" iphonesimulator
 # Headers go in a subfolder named after the module: every XCFramework's Headers/ is merged
 # into one include path, so a bare module.modulemap would clash with other frameworks.
 cp "$STAGE/swift/expo_tantivyFFI.h" "$STAGE/ios/headers/expo_tantivyFFI/"
